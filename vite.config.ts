@@ -48,6 +48,34 @@ function isValidLibraryDir(dir: string): boolean {
 function localGalleryDevPlugin(): Plugin {
   const libDir = path.resolve(__dirname, 'library-data')
   const boardsFile = path.resolve(__dirname, '.vite', 'dev-boards.json')
+  const syncDir = path.resolve(__dirname, '.vite', 'lan-sync')
+  const syncStatePath = path.join(syncDir, 'state.json')
+  const syncBlobsDir = path.join(syncDir, 'blobs')
+  const blobIdRe = /^[a-zA-Z0-9_-]{3,80}$/
+  const gdrivePrefix = 'https://script.google.com/macros/s/'
+
+  const readJson = (req: import('node:http').IncomingMessage) =>
+    new Promise<Record<string, unknown>>((resolve, reject) => {
+      const chunks: Buffer[] = []
+      let total = 0
+      req.on('data', (chunk: Buffer) => {
+        total += chunk.length
+        if (total > 35 * 1024 * 1024) {
+          reject(new Error('Payload too large'))
+          req.destroy()
+          return
+        }
+        chunks.push(chunk)
+      })
+      req.on('end', () => {
+        try {
+          resolve(JSON.parse(Buffer.concat(chunks).toString('utf-8')))
+        } catch {
+          reject(new Error('Invalid JSON'))
+        }
+      })
+      req.on('error', reject)
+    })
 
   return {
     name: 'refboard-local-gallery-dev',
@@ -114,6 +142,114 @@ function localGalleryDevPlugin(): Plugin {
               res.setHeader('Content-Type', 'application/json; charset=utf-8')
               res.statusCode = 502
               res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : 'Upstream fetch failed' }))
+            })
+          return
+        }
+
+        if (pathname === '/api/sync/state') {
+          res.setHeader('Content-Type', 'application/json; charset=utf-8')
+          res.setHeader('Access-Control-Allow-Origin', '*')
+          res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+          res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+          if (req.method === 'OPTIONS') { res.statusCode = 204; res.end(); return }
+          if (req.method === 'GET') {
+            res.end(
+              fs.existsSync(syncStatePath)
+                ? fs.readFileSync(syncStatePath, 'utf-8')
+                : JSON.stringify({ ok: true, boards: [], favorites: [], uploads: [], updatedAt: 0 })
+            )
+            return
+          }
+          if (req.method === 'POST') {
+            readJson(req)
+              .then((parsed) => {
+                fs.mkdirSync(syncDir, { recursive: true })
+                const state = {
+                  ok: true,
+                  boards: Array.isArray(parsed.boards) ? parsed.boards : [],
+                  favorites: Array.isArray(parsed.favorites) ? parsed.favorites : [],
+                  uploads: Array.isArray(parsed.uploads) ? parsed.uploads : [],
+                  updatedAt: Number(parsed.updatedAt) || Date.now(),
+                }
+                fs.writeFileSync(syncStatePath, JSON.stringify(state), 'utf-8')
+                res.end(JSON.stringify({ ok: true, updatedAt: state.updatedAt }))
+              })
+              .catch(() => { res.statusCode = 400; res.end(JSON.stringify({ ok: false, error: 'Invalid JSON' })) })
+            return
+          }
+        }
+
+        if (pathname === '/api/sync/blobs' && req.method === 'GET') {
+          res.setHeader('Content-Type', 'application/json; charset=utf-8')
+          res.setHeader('Access-Control-Allow-Origin', '*')
+          const blobIds = fs.existsSync(syncBlobsDir)
+            ? fs.readdirSync(syncBlobsDir).filter((f) => f.endsWith('.bin')).map((f) => f.slice(0, -4)).filter((id) => blobIdRe.test(id))
+            : []
+          res.end(JSON.stringify({ ok: true, blobIds }))
+          return
+        }
+
+        if (pathname.startsWith('/api/sync/blob/')) {
+          const blobId = pathname.slice('/api/sync/blob/'.length)
+          res.setHeader('Access-Control-Allow-Origin', '*')
+          res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+          res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+          if (req.method === 'OPTIONS') { res.statusCode = 204; res.end(); return }
+          if (!blobIdRe.test(blobId)) {
+            res.statusCode = 400
+            res.end(JSON.stringify({ ok: false, error: 'Invalid blobId' }))
+            return
+          }
+          const binPath = path.join(syncBlobsDir, `${blobId}.bin`)
+          const metaPath = path.join(syncBlobsDir, `${blobId}.meta.json`)
+          if (req.method === 'GET') {
+            if (!fs.existsSync(binPath)) { res.statusCode = 404; res.end('Not found'); return }
+            let mimeType = 'application/octet-stream'
+            if (fs.existsSync(metaPath)) {
+              try { mimeType = JSON.parse(fs.readFileSync(metaPath, 'utf-8')).mimeType || mimeType } catch { /* ignore */ }
+            }
+            res.setHeader('Content-Type', mimeType)
+            fs.createReadStream(binPath).pipe(res)
+            return
+          }
+          if (req.method === 'POST') {
+            readJson(req)
+              .then((parsed) => {
+                const buf = Buffer.from(String(parsed.base64 || ''), 'base64')
+                fs.mkdirSync(syncBlobsDir, { recursive: true })
+                fs.writeFileSync(binPath, buf)
+                fs.writeFileSync(metaPath, JSON.stringify({ blobId, name: parsed.name || blobId, mimeType: parsed.mimeType || 'image/png', size: buf.length }))
+                res.setHeader('Content-Type', 'application/json; charset=utf-8')
+                res.end(JSON.stringify({ ok: true, blobId, size: buf.length }))
+              })
+              .catch(() => { res.statusCode = 400; res.end(JSON.stringify({ ok: false, error: 'Upload failed' })) })
+            return
+          }
+        }
+
+        if (pathname === '/api/gdrive-proxy' && req.method === 'POST') {
+          res.setHeader('Access-Control-Allow-Origin', '*')
+          res.setHeader('Content-Type', 'application/json; charset=utf-8')
+          readJson(req)
+            .then(async (body) => {
+              const targetUrl = String(body.url || '').trim()
+              if (!targetUrl.startsWith(gdrivePrefix)) {
+                res.statusCode = 403
+                res.end(JSON.stringify({ ok: false, error: 'Forbidden URL' }))
+                return
+              }
+              const upstream = await fetch(targetUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(body.payload || {}),
+                redirect: 'follow',
+              })
+              res.statusCode = upstream.status
+              res.end(await upstream.text())
+            })
+            .catch((err) => {
+              res.statusCode = 502
+              res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : 'Proxy failed' }))
             })
           return
         }

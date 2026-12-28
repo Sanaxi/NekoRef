@@ -77,6 +77,7 @@ async function createWindow() {
   lanServer = createLanServer({
     distDir,
     boardsFilePath,
+    syncDir: path.join(app.getPath('userData'), 'lan-sync'),
     getLibraryPath: () => detectLibraryPath(loadConfig().libraryPath),
     getCustomFolders: () => (loadConfig().customFolders || []).filter((p) => fs.existsSync(p)),
     mode: 'electron',

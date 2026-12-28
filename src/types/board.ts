@@ -89,6 +89,9 @@ export interface AppSettings {
   sfwOnly: boolean
   defaultPoseDepth: boolean
   localLibraryPath?: string
+  gdriveUrl?: string
+  gdriveToken?: string
+  lastSyncAt?: number
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -96,6 +99,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   lanUrl: '',
   sfwOnly: true,
   defaultPoseDepth: false,
+  gdriveUrl: '',
+  gdriveToken: '',
 }
 
 export interface DragAssetPayload {

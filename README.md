@@ -46,6 +46,11 @@ npm run build:win
    - 将本目录（`ref-board/`）推送到你的 GitHub 仓库（`.gitignore` 已自动排除 `library-data/`、`node_modules/`、`release/`）。
    - 进入仓库 **Actions → Build Android APK (NekoRef)**，等待构建完成即可下载 `NekoRef-Android-Debug-APK`。
 
+## 上传素材、收藏与画板跨设备同步（双模式）
+
+- **局域网双向同步（在家 Wi-Fi 秒传，不限大小）**：手机/平板和电脑在同一 Wi-Fi 下，打开「设置 → 安卓平板/手机局域网直连」，点击 **「一键局域网双向同步（素材+收藏+画板）」**，会自动增量上传/拉取双方新增的上传图片、截图、收藏夹和画板。
+- **Google Drive 谷歌云盘跨网同步（出门也能同步）**：在「设置 → Google Drive 谷歌云盘跨网同步」展开 **「3 步免费部署 Google Apps Script」**，一键复制脚本（备份位于 `scripts/google-drive-sync.gs`）粘贴到 https://script.google.com/ 部署为 Web 应用，在 Windows 和安卓填入同一链接和口令即可双向同步，所有上传图片会以真实图片文件保存在你云盘的 `NekoRef/uploads/` 文件夹。
+
 ## 版权与免责声明
 
 图库素材来源于开源项目 `anhao/ai-pose-gallery-zh`（版权归各自原作者ギア、たき AI、wquguru、Anhao 等所有），仅限个人学习与绘画动态/结构参考使用，请勿再分发或商用。软件默认开启 SFW 安全模式隐藏 18+ 内容。

@@ -29,6 +29,7 @@ import {
 } from '../lib/idb'
 import { getApiBase, poseFullRelative, poseThumbRelative, probeServerStatus, resolveAssetUrl } from '../lib/assetResolver'
 import { hydrateOfflineCache, subscribeOfflineState } from '../lib/mobileOfflineStore'
+import { createGDriveSyncTransport, createLanSyncTransport, runTwoWaySync } from '../lib/syncEngine'
 import { getImageNaturalSize } from '../lib/colorTools'
 import { computeFitCamera, createEmptyBoard, createId, packItemsGrid } from '../lib/boardHelpers'
 
@@ -98,6 +99,8 @@ interface BoardContextValue {
   exportBoardJson: () => string
   pushBoardsToLan: () => Promise<void>
   pullBoardsFromLan: () => Promise<void>
+  syncWithLan: (onProgress?: (msg: string) => void) => Promise<void>
+  syncWithGoogleDrive: (urlOverride?: string, tokenOverride?: string, onProgress?: (msg: string) => void) => Promise<void>
 
   // History
   undo: () => void
@@ -429,6 +432,8 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           width: natW,
           height: natH,
           addedAt: Date.now(),
+          mimeType: file.type || 'image/png',
+          size: file.size || 0,
         }
         await idbPutUpload(uploadRec)
         newUploads.push(uploadRec)
@@ -794,6 +799,69 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     notify(`已同步 ${data.boards.length} 个画板`, 'success')
   }, [boards, notify])
 
+  const applyTwoWayResult = useCallback(
+    (result: Awaited<ReturnType<typeof runTwoWaySync>>, label: string) => {
+      setBoards(result.boards)
+      setFavorites(result.favorites)
+      setUploads(result.uploads)
+      setUploadUrls(result.uploadUrls)
+      if (result.boards.length > 0 && !result.boards.some((b) => b.id === activeBoardRef.current.id)) {
+        setActiveBoardId(result.boards[0].id)
+      }
+      setSettings((prev) => {
+        const next = { ...prev, lastSyncAt: Date.now() }
+        idbSaveSettings(next).catch(() => undefined)
+        return next
+      })
+      notify(
+        `${label}双向同步完成：上传 ${result.uploadedCount} 张、拉取 ${result.downloadedCount} 张素材，共 ${result.boardCount} 个画板`,
+        'success'
+      )
+    },
+    [notify]
+  )
+
+  const syncWithLan = useCallback(
+    async (onProgress?: (msg: string) => void) => {
+      const apiBase = getApiBase(settingsRef.current)
+      const transport = createLanSyncTransport(apiBase)
+      const result = await runTwoWaySync(
+        transport,
+        {
+          boards: activeBoardRef.current ? boards : [],
+          favorites,
+          uploads,
+          uploadUrls,
+        },
+        onProgress
+      )
+      applyTwoWayResult(result, '局域网')
+    },
+    [boards, favorites, uploads, uploadUrls, applyTwoWayResult]
+  )
+
+  const syncWithGoogleDrive = useCallback(
+    async (urlOverride?: string, tokenOverride?: string, onProgress?: (msg: string) => void) => {
+      const url = (urlOverride ?? settingsRef.current.gdriveUrl ?? '').trim()
+      const token = (tokenOverride ?? settingsRef.current.gdriveToken ?? '').trim()
+      if (!url) throw new Error('请先填写 Google Apps Script Web App 链接')
+      const useLocalProxy = Boolean(serverStatusRef.current.ok && serverStatusRef.current.hasOnlineProxy)
+      const transport = createGDriveSyncTransport(url, token, useLocalProxy)
+      const result = await runTwoWaySync(
+        transport,
+        {
+          boards,
+          favorites,
+          uploads,
+          uploadUrls,
+        },
+        onProgress
+      )
+      applyTwoWayResult(result, 'Google Drive ')
+    },
+    [boards, favorites, uploads, uploadUrls, applyTwoWayResult]
+  )
+
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
     setSettings((prev) => {
       const next = { ...prev, ...patch }
@@ -900,6 +968,8 @@ export const BoardProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     exportBoardJson,
     pushBoardsToLan,
     pullBoardsFromLan,
+    syncWithLan,
+    syncWithGoogleDrive,
     undo,
     redo,
     updateSettings,

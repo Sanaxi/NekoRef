@@ -2,8 +2,12 @@ import React, { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Cloud,
+  Copy,
   Download,
+  ExternalLink,
   FolderOpen,
   FolderPlus,
   HardDrive,
@@ -19,6 +23,8 @@ import {
 import { useBoard } from '../../store/boardStore'
 import { clearGalleryCache } from '../../lib/galleryLoader'
 import { getEffectiveGalleryBase, setCachedCustomFolders } from '../../lib/assetResolver'
+import { pingGoogleDrive } from '../../lib/syncEngine'
+import { GDRIVE_APPS_SCRIPT_SOURCE } from '../../lib/gdriveScriptTemplate'
 import type { AssetSourceMode } from '../../types/board'
 
 interface SettingsModalProps {
@@ -33,12 +39,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, onO
     serverStatus,
     updateSettings,
     refreshServerStatus,
-    pushBoardsToLan,
-    pullBoardsFromLan,
+    syncWithLan,
+    syncWithGoogleDrive,
     notify,
   } = useBoard()
 
   const [lanInput, setLanInput] = useState(settings.lanUrl)
+  const [gdriveUrlInput, setGdriveUrlInput] = useState(settings.gdriveUrl || '')
+  const [gdriveTokenInput, setGdriveTokenInput] = useState(settings.gdriveToken || '')
+  const [gdriveGuideOpen, setGdriveGuideOpen] = useState(false)
+  const [gdriveStatusText, setGdriveStatusText] = useState('')
+  const [gdriveFolderUrl, setGdriveFolderUrl] = useState('')
+  const [gdriveTesting, setGdriveTesting] = useState(false)
+  const [gdriveSyncing, setGdriveSyncing] = useState(false)
+  const [syncProgress, setSyncProgress] = useState('')
   const [qrDataUrl, setQrDataUrl] = useState('')
   const [selectedIp, setSelectedIp] = useState('')
   const [checking, setChecking] = useState(false)
@@ -54,6 +68,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, onO
   useEffect(() => {
     setLanInput(settings.lanUrl)
   }, [settings.lanUrl])
+
+  useEffect(() => {
+    setGdriveUrlInput(settings.gdriveUrl || '')
+    setGdriveTokenInput(settings.gdriveToken || '')
+  }, [settings.gdriveUrl, settings.gdriveToken])
 
   // Always keep Windows PC host info fresh so QR code stays visible even when testing another mode
   useEffect(() => {
@@ -393,49 +412,196 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, onO
                       测试局域网访问
                     </button>
                   </div>
-                  <div className="flex gap-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
                     <button
-                      className="flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1.5 text-[11px] text-zinc-200 hover:bg-zinc-700 cursor-pointer disabled:opacity-50"
-                      disabled={syncing}
+                      className="flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-[11px] font-semibold text-zinc-950 hover:bg-sky-400 cursor-pointer disabled:opacity-50"
+                      disabled={syncing || gdriveSyncing}
                       onClick={async () => {
                         setSyncing(true)
+                        setSyncProgress('正在连接局域网...')
                         try {
-                          await pushBoardsToLan()
+                          await syncWithLan((m) => setSyncProgress(m))
                         } catch (err) {
-                          notify(err instanceof Error ? err.message : '推送失败', 'error')
+                          notify(err instanceof Error ? err.message : '局域网双向同步失败', 'error')
                         } finally {
                           setSyncing(false)
+                          setSyncProgress('')
                         }
                       }}
                     >
-                      <Upload className="h-3.5 w-3.5 text-emerald-400" />
-                      推送画板到局域网
+                      <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+                      {syncing ? '同步中...' : '一键局域网双向同步（素材+收藏+画板）'}
                     </button>
-                    <button
-                      className="flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1.5 text-[11px] text-zinc-200 hover:bg-zinc-700 cursor-pointer disabled:opacity-50"
-                      disabled={syncing}
-                      onClick={async () => {
-                        setSyncing(true)
-                        try {
-                          await pullBoardsFromLan()
-                        } catch (err) {
-                          notify(err instanceof Error ? err.message : '拉取失败', 'error')
-                        } finally {
-                          setSyncing(false)
-                        }
-                      }}
-                    >
-                      <Download className="h-3.5 w-3.5 text-sky-400" />
-                      拉取最新画板
-                    </button>
+                    {syncing && syncProgress && (
+                      <span className="text-[11px] text-sky-300">{syncProgress}</span>
+                    )}
                   </div>
                 </div>
               </div>
             ) : (
-              <p className="text-xs text-zinc-500">
-                当前未检测到本地局域网服务（请使用 Windows 桌面版或 `npm run dev` 启动以开启局域网扫码）。
-              </p>
+              <div className="flex flex-col gap-2 text-xs text-zinc-500">
+                <p>当前未检测到本地局域网服务（请使用 Windows 桌面版或 `npm run dev` 启动以开启局域网扫码）。</p>
+                {settings.sourceMode === 'lan' && settings.lanUrl.trim() && (
+                  <button
+                    className="self-start flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-[11px] font-semibold text-zinc-950 hover:bg-sky-400 cursor-pointer disabled:opacity-50"
+                    disabled={syncing || gdriveSyncing}
+                    onClick={async () => {
+                      setSyncing(true)
+                      setSyncProgress('正在连接局域网...')
+                      try {
+                        await syncWithLan((m) => setSyncProgress(m))
+                      } catch (err) {
+                        notify(err instanceof Error ? err.message : '局域网双向同步失败', 'error')
+                      } finally {
+                        setSyncing(false)
+                        setSyncProgress('')
+                      }
+                    }}
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+                    {syncing ? syncProgress || '同步中...' : '一键局域网双向同步（素材+收藏+画板）'}
+                  </button>
+                )}
+              </div>
             )}
+          </section>
+
+          {/* Google Drive two-way cloud sync */}
+          <section className="rounded-xl border border-indigo-500/30 bg-indigo-500/6 p-3.5">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Cloud className="h-4 w-4 text-indigo-300" />
+                <h3 className="text-xs font-semibold text-indigo-100">Google Drive 谷歌云盘跨网同步</h3>
+              </div>
+              {settings.lastSyncAt && (
+                <span className="text-[10px] text-zinc-400">
+                  上次同步：{new Date(settings.lastSyncAt).toLocaleString()}
+                </span>
+              )}
+            </div>
+            <p className="mb-2.5 text-[11px] leading-relaxed text-zinc-400">
+              把你上传/粘贴的个人素材、收藏夹和画板直接存到你自己的 Google Drive（<code className="text-indigo-300">NekoRef/uploads/</code>），出门跨网也能在电脑和安卓间双向同步。
+            </p>
+
+            <div className="flex flex-col gap-2">
+              <input
+                type="text"
+                value={gdriveUrlInput}
+                onChange={(e) => setGdriveUrlInput(e.target.value)}
+                onBlur={() => updateSettings({ gdriveUrl: gdriveUrlInput.trim() })}
+                placeholder="粘贴 Apps Script 链接：https://script.google.com/macros/s/.../exec"
+                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 outline-none focus:border-indigo-400"
+              />
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="password"
+                  value={gdriveTokenInput}
+                  onChange={(e) => setGdriveTokenInput(e.target.value)}
+                  onBlur={() => updateSettings({ gdriveToken: gdriveTokenInput.trim() })}
+                  placeholder="访问口令（默认 nekoref-2026）"
+                  className="flex-1 min-w-[140px] rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 outline-none focus:border-indigo-400"
+                />
+                <button
+                  className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs text-zinc-200 hover:bg-zinc-700 cursor-pointer disabled:opacity-50"
+                  disabled={gdriveTesting || gdriveSyncing}
+                  onClick={async () => {
+                    const url = gdriveUrlInput.trim()
+                    const token = gdriveTokenInput.trim()
+                    updateSettings({ gdriveUrl: url, gdriveToken: token })
+                    setGdriveTesting(true)
+                    setGdriveStatusText('')
+                    try {
+                      const useProxy = Boolean(serverStatus.ok && serverStatus.hasOnlineProxy)
+                      const info = await pingGoogleDrive(url, token, useProxy)
+                      setGdriveFolderUrl(info.folderUrl)
+                      setGdriveStatusText(`连接成功！云盘目录「${info.folderName}」内已有 ${info.uploadCount} 张素材`)
+                      notify('Google Drive 连接成功！', 'success')
+                    } catch (err) {
+                      setGdriveStatusText(`连接失败：${err instanceof Error ? err.message : '未知错误'}`)
+                      notify('Google Drive 连接失败', 'error')
+                    } finally {
+                      setGdriveTesting(false)
+                    }
+                  }}
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${gdriveTesting ? 'animate-spin' : ''}`} />
+                  测试连接
+                </button>
+                <button
+                  className="flex items-center gap-1 rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-400 cursor-pointer disabled:opacity-50"
+                  disabled={gdriveSyncing || syncing}
+                  onClick={async () => {
+                    const url = gdriveUrlInput.trim()
+                    const token = gdriveTokenInput.trim()
+                    updateSettings({ gdriveUrl: url, gdriveToken: token })
+                    setGdriveSyncing(true)
+                    setSyncProgress('正在连接 Google Drive...')
+                    try {
+                      await syncWithGoogleDrive(url, token, (m) => setSyncProgress(m))
+                    } catch (err) {
+                      notify(err instanceof Error ? err.message : 'Google Drive 同步失败', 'error')
+                    } finally {
+                      setGdriveSyncing(false)
+                      setSyncProgress('')
+                    }
+                  }}
+                >
+                  <Upload className={`h-3.5 w-3.5 ${gdriveSyncing ? 'animate-bounce' : ''}`} />
+                  {gdriveSyncing ? '同步中...' : '一键双向同步'}
+                </button>
+              </div>
+
+              {(gdriveStatusText || (gdriveSyncing && syncProgress)) && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg bg-zinc-950/70 px-2.5 py-1.5 text-[11px] text-indigo-200">
+                  <span>{gdriveSyncing && syncProgress ? syncProgress : gdriveStatusText}</span>
+                  {gdriveFolderUrl && (
+                    <a
+                      href={gdriveFolderUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="ml-auto inline-flex items-center gap-0.5 text-sky-300 hover:underline"
+                    >
+                      打开云盘 <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
+              )}
+
+              <button
+                className="mt-0.5 flex items-center justify-between rounded-lg bg-zinc-950/50 px-2.5 py-1.5 text-[11px] text-zinc-300 hover:bg-zinc-800/70 cursor-pointer"
+                onClick={() => setGdriveGuideOpen((o) => !o)}
+              >
+                <span>首次使用：3 步免费部署 Google Apps Script（含一键复制脚本）</span>
+                {gdriveGuideOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              </button>
+
+              {gdriveGuideOpen && (
+                <div className="flex flex-col gap-2 rounded-lg border border-zinc-800 bg-zinc-950/80 p-3 text-[11px] leading-relaxed text-zinc-300">
+                  <ol className="list-decimal space-y-1 pl-4">
+                    <li>打开 <code className="text-sky-300">https://script.google.com/</code> 新建项目，清空原有代码并粘贴下方脚本（可自行修改脚本顶部的 <code className="text-amber-300">TOKEN</code> 口令）。</li>
+                    <li>点右上角 <strong>「部署 → 新建部署」</strong>，类型选 <strong>「网页应用」</strong>，执行身份选 <strong>「我」</strong>，谁可以访问选 <strong>「所有人」</strong>。</li>
+                    <li>按提示完成一次 Google 授权后，复制生成的 <code className="text-sky-300">https://script.google.com/macros/s/.../exec</code> 链接填到上方，并输入相同口令即可。</li>
+                  </ol>
+                  <button
+                    className="self-start flex items-center gap-1.5 rounded-lg bg-zinc-800 px-3 py-1.5 text-[11px] font-medium text-amber-300 hover:bg-zinc-700 cursor-pointer"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(GDRIVE_APPS_SCRIPT_SOURCE)
+                        notify('已复制 Google Apps Script 同步脚本到剪贴板！', 'success')
+                      } catch {
+                        notify('复制失败，请手动打开项目里的 scripts/google-drive-sync.gs', 'error')
+                      }
+                    }}
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    一键复制同步脚本
+                  </button>
+                  <p className="text-[10px] text-zinc-500">
+                    提示：单张图片建议 10–15 MB 以内；Windows 和安卓填入同一个链接与口令即可跨网互通。
+                  </p>
+                </div>
+              )}
+            </div>
           </section>
 
           {/* Offline pack entry */}

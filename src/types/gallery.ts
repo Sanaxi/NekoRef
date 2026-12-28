@@ -120,6 +120,8 @@ export interface UploadedLocalImage {
   width: number
   height: number
   addedAt: number
+  mimeType?: string
+  size?: number
 }
 
 export interface CustomFolderInfo {
