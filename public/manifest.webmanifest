@@ -1,0 +1,25 @@
+{
+  "name": "NekoRef 画画参考板",
+  "short_name": "NekoRef",
+  "description": "类 PureRef 无限画布参考板与四合一绘画素材库（支持离线/局域网/在线三模式）",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#121215",
+  "theme_color": "#121215",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

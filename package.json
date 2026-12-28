@@ -1,0 +1,66 @@
+{
+  "name": "nekoref",
+  "private": true,
+  "version": "1.0.0",
+  "description": "NekoRef — PureRef-style drawing reference studio with offline/online ai-pose-gallery-zh library, Windows Electron desktop shell, and Android PWA/Capacitor support.",
+  "main": "electron/main.cjs",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "electron:dev": "concurrently -k \"vite --host\" \"wait-on http://127.0.0.1:5173 && electron .\"",
+    "electron:start": "electron .",
+    "build:win": "vite build && electron-builder --win portable",
+    "cap:sync": "vite build && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/app": "^7.1.2",
+    "@capacitor/filesystem": "^7.1.9",
+    "@capacitor/status-bar": "^7.0.6",
+    "lucide-react": "^0.511.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^7.4.0",
+    "@capacitor/cli": "^7.4.0",
+    "@capacitor/core": "^7.4.0",
+    "@tailwindcss/vite": "^4.1.10",
+    "@types/node": "^22.15.29",
+    "@types/qrcode": "^1.5.5",
+    "@types/react": "^19.1.6",
+    "@types/react-dom": "^19.1.5",
+    "@vitejs/plugin-react": "^4.5.2",
+    "concurrently": "^9.1.2",
+    "electron": "^36.4.0",
+    "electron-builder": "^26.0.12",
+    "tailwindcss": "^4.1.10",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "wait-on": "^8.0.3"
+  },
+  "build": {
+    "appId": "com.nekoref.studio",
+    "productName": "NekoRef",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "build/icon.ico",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "build/icon.ico",
+      "signExecutable": false
+    }
+  }
+}

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="108" fill="#121215"/>
+  <rect x="24" y="24" width="464" height="464" rx="88" fill="none" stroke="#2f2f38" stroke-width="8"/>
+  <!-- Reference board cards -->
+  <rect x="86" y="110" width="168" height="220" rx="18" fill="#25252d" stroke="#f59e0b" stroke-width="10" transform="rotate(-6 170 220)"/>
+  <circle cx="152" cy="182" r="24" fill="#f59e0b" transform="rotate(-6 170 220)"/>
+  <path d="M108 286 L152 228 L192 268 L224 236 L242 286 Z" fill="#f59e0b" opacity="0.82" transform="rotate(-6 170 220)"/>
+  <rect x="242" y="160" width="184" height="240" rx="18" fill="#1e1e26" stroke="#38bdf8" stroke-width="10" transform="rotate(7 334 280)"/>
+  <rect x="274" y="196" width="120" height="14" rx="7" fill="#38bdf8" transform="rotate(7 334 280)"/>
+  <rect x="274" y="226" width="90" height="12" rx="6" fill="#94a3b8" transform="rotate(7 334 280)"/>
+  <rect x="274" y="264" width="28" height="28" rx="6" fill="#f59e0b" transform="rotate(7 334 280)"/>
+  <rect x="312" y="264" width="28" height="28" rx="6" fill="#fb7185" transform="rotate(7 334 280)"/>
+  <rect x="350" y="264" width="28" height="28" rx="6" fill="#38bdf8" transform="rotate(7 334 280)"/>
+  <rect x="274" y="308" width="120" height="58" rx="10" fill="#272732" transform="rotate(7 334 280)"/>
+</svg>
